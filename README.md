@@ -1,12 +1,12 @@
 # Tailwatch
 
-**CPU, GPU, and RAM usage across your Tailscale machines, right in your Windows tray.**
+**CPU, GPU, and RAM usage across your Tailscale machines, on your Windows or Linux desktop.**
 
-See whether your GPU workstation is busy, your build server is idle, or a machine is running out of RAM. Tailwatch discovers devices through Tailscale and reads their metrics from a small agent on each machine. Click the tray icon for a live overview; expand a machine for hardware details and recent history.
+See whether your GPU workstation is busy, your build server is idle, or a machine is running out of RAM. Tailwatch discovers devices through Tailscale and reads their metrics from a small agent on each machine. Open the viewer for a live overview. Expand a machine for hardware details and recent history.
 
 No central server, Tailscale API key, or SSH credentials. Metrics travel directly between your machines over Tailscale.
 
-[**Download for Windows x64**](https://github.com/willherr72/Tailwatch/releases/download/v0.2.1/Tailwatch-v0.2.1-windows-x64.zip) · [All releases](https://github.com/willherr72/Tailwatch/releases) · [Get started](#get-started) · [Build from source](#build-and-test)
+[**Download for Windows x64**](https://github.com/willherr72/Tailwatch/releases/download/v0.3.0/Tailwatch-v0.3.0-windows-x64.zip) · [**Download for Linux x64**](https://github.com/willherr72/Tailwatch/releases/download/v0.3.0/Tailwatch-v0.3.0-linux-x64.zip) · [All releases](https://github.com/willherr72/Tailwatch/releases) · [Get started](#get-started) · [Build from source](#build-and-test)
 
 <p align="center">
   <img src="docs/images/tailwatch.png" width="520" alt="Tailwatch's native Windows panel showing CPU, GPU, and RAM usage for a Linux GPU workstation, a Mac Studio, and a Windows desktop, plus an offline build server. Machines are sorted by GPU usage.">
@@ -17,14 +17,14 @@ No central server, Tailscale API key, or SSH credentials. Metrics travel directl
 
 - **A compact overview:** search machines, sort by CPU/GPU/RAM usage, or show only machines reporting fresh metrics.
 - **Hardware details and history:** expand a machine for per-GPU readings, memory usage, and 15-minute CPU/GPU/RAM graphs.
-- **Windows, Linux, and Mac agents:** monitor a mixed fleet from the Windows viewer.
+- **Windows, Linux, and Mac agents:** monitor a mixed fleet from either viewer.
 - **Clear availability:** offline, stale, and unsupported readings stay distinct from measured zero.
 - **Direct connections:** agents listen on loopback and their verified Tailscale addresses, and allow only explicitly configured viewer addresses.
 - **Local history:** graphs live in the viewer's memory. No history or telemetry is uploaded to an external service.
 
 ## Platform support
 
-The **tray app runs on Windows x64**. Install an agent on each other machine you want to monitor.
+The **viewer runs on Windows x64 and Linux x64**. Linux requires an X11 or XWayland desktop. Install an agent on each other machine you want to monitor.
 
 | Agent platform | CPU and RAM | GPU utilization |
 | --- | --- | --- |
@@ -38,16 +38,33 @@ AMD and Intel GPU collection is not implemented. NVIDIA monitoring uses the inst
 
 ## Get started
 
+### Windows viewer
+
 1. Connect Tailscale on your Windows PC.
-2. [Download the Windows x64 ZIP](https://github.com/willherr72/Tailwatch/releases/download/v0.2.1/Tailwatch-v0.2.1-windows-x64.zip) and extract it. Keep `Tailwatch.exe` and `tailwatch-agent.exe` together.
+2. [Download the Windows x64 ZIP](https://github.com/willherr72/Tailwatch/releases/download/v0.3.0/Tailwatch-v0.3.0-windows-x64.zip) and extract it. Keep `Tailwatch.exe` and `tailwatch-agent.exe` together.
 3. Run `Tailwatch.exe`, then click the green bars icon beside the clock. Windows may initially put it in the tray overflow menu. Your PC's local agent starts automatically.
 4. To monitor another computer, connect it to the same tailnet, then choose **Machines → Set up selected machine…** in Tailwatch. Follow the generated installation instructions on that computer and click **Refresh** in the viewer.
 
-The viewer runs without administrator access. Installing a remote Windows service requires an elevated PowerShell; the Linux system service requires sudo; the Mac agent runs as the signed-in user. You can also [install agents manually](#install-remote-agents).
+### Linux viewer
+
+[Download the Linux x64 ZIP](https://github.com/willherr72/Tailwatch/releases/download/v0.3.0/Tailwatch-v0.3.0-linux-x64.zip) and extract it. Keep `Tailwatch` and `tailwatch-agent` together.
+
+Connect Tailscale and check that `tailscale status` works as your desktop user. In the extracted directory, run:
+
+```sh
+chmod +x Tailwatch tailwatch-agent
+./Tailwatch
+```
+
+The self-contained viewer needs the usual desktop libraries, including X11, ICE, SM and fontconfig. It opens a window and adds a tray icon on desktops that support one. Minimize to keep watching in the background. Close the window or press **Ctrl+Q** to quit. Settings are saved in `$XDG_CONFIG_HOME/Tailwatch/settings.json` (normally `~/.config/Tailwatch/settings.json`).
+
+Expand a machine to change its monitoring preference or port and click **Save**. For a remote machine, **Agent setup** shows the download address and installation command. If that agent already reports to another viewer, also allow the Linux viewer's Tailscale IP in its configuration. Use **Accounts** to switch saved accounts if your Tailscale permissions allow it. Switching affects the whole computer.
+
+Both viewers start a local-only agent automatically when connected. Run the viewer as a regular user. [Install a remote agent](#install-remote-agents) only on machines you want to monitor from another device. Quit the viewer before installing a service on the same machine.
 
 ## Using Tailwatch
 
-Search or sort machines, expand a row for GPU and memory details, and use **Reporting only** to hide machines that are not sending fresh Tailwatch metrics. Hidden machines keep being checked and reappear when they report again. Use **Machines** to select devices and change an agent's port. Right-click the tray icon for startup and quit options.
+Search or sort machines, expand a row for GPU and memory details, and use **Reporting only** to hide machines that are not sending fresh Tailwatch metrics. Hidden machines keep being checked and reappear when they report again. On Windows, use **Machines** to select devices and change an agent's port. Right-click the Windows tray icon for startup and quit options.
 
 Expanded rows show **15-minute CPU/GPU/RAM history**. It is kept only in this viewer's memory, starts collecting when the app runs, and clears when you disconnect or change tailnets. Missing or stale readings leave gaps instead of appearing as zero. The time and utilization scales stay fixed; opening a new graph does not stretch a few samples into a full history. Background sampling remains less frequent while the panel is closed.
 
@@ -63,7 +80,7 @@ Actual Windows UI with fictional hardware and sample history.
 </details>
 
 <details>
-<summary>Agent setup, updates, and local settings</summary>
+<summary>Windows agent setup, updates, and local settings</summary>
 
 For another machine, select it in **Machines → Set up selected machine…**, or right-click the tray icon and choose **Set up an agent…**. Select Windows x64, Linux x64, or Apple silicon; download and extract the ZIP on that machine, then copy the generated install command. It includes this viewer's current Tailscale addresses. Setup does not run remote commands automatically and invalidates its command if the active tailnet changes. Windows service installation needs an elevated PowerShell; Linux's packaged system service needs sudo; the Mac installer runs as the signed-in user.
 
@@ -83,7 +100,7 @@ When Tailscale is disconnected, use **Open Tailscale** to launch its Windows app
 
 ## Multiple tailnets
 
-Tailwatch follows the **currently active account** in the installed Tailscale client. Click the tailnet name beneath the title to choose a saved Tailscale account. This switches the connection for the whole computer. The current account is checked; **Manage accounts in Tailscale…** opens Tailscale for sign-in or account management. The dropdown is also available while disconnected.
+Tailwatch follows the **currently active account** in the installed Tailscale client. Click the tailnet name beneath the title on Windows or **Accounts** on Linux to choose a saved Tailscale account. This switches the connection for the whole computer. The current account is checked; on Windows, **Manage accounts in Tailscale…** opens Tailscale for sign-in or account management. The dropdown is also available while disconnected.
 
 Switching accounts clears old readings and starts monitoring the newly visible machines. In-flight responses from the old network are discarded. Saved preferences return when you switch back. If a switch fails or times out, Tailwatch reports the problem and rechecks the actual active connection.
 
@@ -99,7 +116,7 @@ For build artifacts, repeatable release ZIPs, and the manual draft-prerelease wo
 
 Devices are discovered through Tailscale. Desktop/server peers are monitored by default; unsupported device types can be enabled manually.
 
-A reachable Tailscale device without a usable Tailwatch endpoint displays **Agent unavailable**, with dashes for metrics. This can also mean the agent is stopped or a firewall blocks the port. It does not block other devices. Use **Machines** to disable devices you do not want to monitor.
+A reachable Tailscale device without a usable Tailwatch endpoint displays **Agent unavailable**, with dashes for metrics. This can also mean the agent is stopped or a firewall blocks the port. It does not block other devices. Disable monitoring from **Machines** on Windows or the expanded machine on Linux.
 
 Other states include **Offline**, **Access denied**, **Connecting**, **Stale**, and **Incompatible agent version**. Unknown or unsupported metrics are never displayed as measured zero. Failed remote peers back off for 30 seconds; **Refresh** retries immediately. This computer's loopback agent is retried on the next normal update so brief tailnet-switch interruptions recover promptly. Its explicit Tailscale transition response gets up to ten seconds of **Connecting** before an unavailable status is shown.
 
@@ -107,7 +124,7 @@ The agent's explicit startup response gets a ten-second grace period. Other fail
 
 ## Install remote agents
 
-Install Tailscale and connect it first. NVIDIA machines need their normal NVIDIA driver; a separate CUDA Toolkit is not needed. Copy your viewer's Tailscale address from **Machines**. The examples below use a fictional address.
+Install Tailscale and connect it first. NVIDIA machines need their normal NVIDIA driver; a separate CUDA Toolkit is not needed. Copy your viewer's Tailscale address from **Machines** on Windows or the bottom of the Linux window. The examples below use a fictional address.
 
 Agents listen only on loopback and their own verified Tailscale addresses, default TCP port **48173**. They accept only explicitly allowed Tailscale peer addresses. No public/LAN wildcard listener, Tailscale API key, SSH password, or central server is used.
 
@@ -187,7 +204,7 @@ If your tailnet policy blocks the connection, a narrow grant can permit it. Adap
 - **Apple silicon:** GPU active residency from macmon's IOReport access. CPU and GPU share system memory, so no separate VRAM capacity is invented.
 - **AMD:** CPU/RAM monitoring works; GPU collection is not implemented in this version.
 
-Collectors sample every two seconds. The viewer polls every two seconds while open and every fifteen seconds while closed. Data older than ten seconds is marked unavailable/stale. No history or telemetry is uploaded to an external service.
+Collectors sample every two seconds. The viewer polls every two seconds while open and every fifteen seconds while hidden or minimized. Data older than ten seconds is marked unavailable/stale. No history or telemetry is uploaded to an external service.
 
 Apple GPU monitoring uses private macOS interfaces and needs verification on each supported OS/chip combination. Native compilation and protocol tests are not proof of real GPU readings on another machine.
 
@@ -201,7 +218,14 @@ Windows requires the .NET 10 SDK, Rust 1.97.1, and Visual Studio C++ Build Tools
 
 If space is limited, set `CARGO_TARGET_DIR` to a build directory on another drive. The source can remain where it is.
 
-On macOS/Linux, build the native agent with Rust:
+For the Linux x64 viewer and agent, install the .NET 10 SDK specified by `global.json`, Rust 1.97.1 and a C toolchain. From the repository root:
+
+```sh
+bash scripts/build-linux.sh
+./dist/linux/Tailwatch
+```
+
+On macOS/Linux, build just the native agent with Rust:
 
 ```sh
 cargo test --manifest-path agent/Cargo.toml --locked
@@ -217,7 +241,7 @@ dotnet test tests/Tailwatch.Tests
 dotnet run --project tests/Tailwatch.UiSmoke
 ```
 
-The last command is Windows-only and checks native row rendering, expanding, searching, and sorting. GitHub Actions builds Windows x64, Linux x64, and macOS arm64 agents plus the Windows viewer. Download matching artifacts from a successful workflow run and put the Windows agent next to the viewer.
+The last command is Windows-only and checks native row rendering, expanding, searching, and sorting. GitHub Actions builds Windows x64, Linux x64, and macOS arm64 agents plus Windows and Linux viewers. The Linux package smoke test runs the viewer under Xvfb with a synthetic tailnet and the packaged agent.
 
 With Tailscale connected and a local agent listening, `dotnet run --project tests/Tailwatch.LocalSmoke` verifies real discovery and CPU/RAM readings across the Rust/C# boundary. See [validation notes](docs/validation.md) for executed checks and hardware limitations.
 
@@ -228,9 +252,10 @@ The protocol example in `protocol/snapshot.example.json` contains fictional valu
 - `agent/`: Rust collection, restricted HTTP transport, and Windows service entry point.
 - `viewer/Tailwatch.Core/`: discovery, polling, validation, freshness, and per-tailnet settings.
 - `viewer/Tailwatch.App/`: native Windows tray interface.
+- `viewer/Tailwatch.Linux/`: Linux desktop and tray interface using Avalonia.
 - `scripts/`: packaging and install/uninstall instructions.
 - `tests/`: viewer tests and native UI smoke checks.
 
 Found a bug or have a suggestion? [Open an issue](https://github.com/willherr72/Tailwatch/issues). For GPU problems, include your OS, GPU model, and whether CPU/RAM readings work. Remove private machine names and addresses from logs or screenshots before sharing.
 
-[MIT licensed](LICENSE). Built using [sysinfo](https://github.com/GuillaumeGomez/sysinfo), [nvml-wrapper](https://github.com/Cldfire/nvml-wrapper), [macmon](https://github.com/vladkens/macmon), and .NET Windows Forms. Tailwatch is an independent project and is not affiliated with Tailscale.
+[MIT licensed](LICENSE). Built using [sysinfo](https://github.com/GuillaumeGomez/sysinfo), [nvml-wrapper](https://github.com/Cldfire/nvml-wrapper), [macmon](https://github.com/vladkens/macmon), .NET Windows Forms, and [Avalonia](https://github.com/AvaloniaUI/Avalonia). Tailwatch is an independent project and is not affiliated with Tailscale.

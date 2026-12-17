@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Tailwatch.Linux.MainWindow"
+        Title="Tailwatch" Width="580" Height="650" MinWidth="510" MinHeight="360"
+        Background="#11171B" WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,18,20,12">
+    <Grid ColumnDefinitions="*,Auto,Auto">
+      <StackPanel Spacing="3">
+        <TextBlock Text="Tailwatch" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock x:Name="Network" Text="Connecting to Tailscale…" Foreground="#68E3AD" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+      <Button Grid.Column="1" x:Name="Accounts" Content="Accounts" Margin="10,0"/>
+      <Button Grid.Column="2" x:Name="Refresh" Content="Refresh"/>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,18,0,12">
+      <TextBox x:Name="Search" Watermark="Search machines or GPUs" AutomationProperties.Name="Search machines or GPUs"/>
+      <ComboBox Grid.Column="1" x:Name="Sort" Margin="10,0" Width="95" AutomationProperties.Name="Sort by"/>
+      <CheckBox Grid.Column="2" x:Name="Reporting" Content="Reporting only"/>
+    </Grid>
+    <StackPanel Grid.Row="2">
+      <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#FFCC82" Margin="0,0,0,8" IsVisible="False"/>
+      <TextBlock x:Name="Summary" Foreground="#ABBBC4" Margin="0,0,0,12"/>
+    </StackPanel>
+    <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="Cards" Spacing="10" Margin="0,0,10,0"/>
+    </ScrollViewer>
+    <SelectableTextBlock Grid.Row="4" x:Name="Address" Foreground="#ABBBC4" Margin="0,12,0,0"
+                         FontSize="12" TextWrapping="Wrap"/>
+  </Grid>
+</Window>

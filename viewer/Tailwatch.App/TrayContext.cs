@@ -12,23 +12,18 @@ internal sealed class TrayContext : ApplicationContext
     readonly string settingsPath;
     readonly AppSettings settings;
     readonly TailwatchMonitor monitor;
-    readonly HttpClient http=new(new SocketsHttpHandler{UseProxy=false,AllowAutoRedirect=false,ConnectTimeout=TimeSpan.FromSeconds(2),MaxConnectionsPerServer=2}){Timeout=Timeout.InfiniteTimeSpan};
-    readonly CancellationTokenSource lifetime=new();
-    readonly CancellationToken lifetimeToken;
-    readonly LocalAgentSupervisor agent;
-    bool busy,ending,switching,disposed;
-    int directoryGeneration,accountRequest;
-    DateTime next=DateTime.MinValue;
+    readonly ViewerSession session;
+    bool ending,switching,disposed;
+    int accountRequest;
     public TrayContext(EventWaitHandle show,LocalAgentSupervisor? localAgent=null,string? configurationPath=null)
     {
-        lifetimeToken=lifetime.Token;settingsPath=configurationPath??Path.Combine(Log.Folder,"settings.json");
-        agent=localAgent??new LocalAgentSupervisor(()=>
-        {
-            var start=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"tailwatch-agent.exe"));
-            start.ArgumentList.Add("run");start.ArgumentList.Add("--local-only");return start;
-        },log:Log.Write);
-        agent.SetNetworkAvailable(false);
-        this.show=show;settings=AppSettings.Load(settingsPath);monitor=new(http,settings);drawing=Theme.Icon();
+        settingsPath=configurationPath??Path.Combine(Log.Folder,"settings.json");
+        this.show=show;settings=AppSettings.Load(settingsPath);
+        session=new(settings,()=>panel.Visible,localAgent,Log.Write);
+        monitor=session.Monitor;
+        session.ProfileChanged+=profile=>{panel.SetSort(profile.Sort);panel.SetReportingOnly(profile.ReportingOnly);};
+        session.Updated+=UpdatePanel;
+        drawing=Theme.Icon();
         var menu=Theme.Menu();
         menu.Items.Add("Open",null,(_,_)=>Toggle(true));menu.Items.Add("Machines…",null,(_,_)=>OpenSettings());
         menu.Items.Add("Set up an agent…",null,(_,_)=>OpenSetup(null));
@@ -38,7 +33,7 @@ internal sealed class TrayContext : ApplicationContext
         menu.Items.Add(startup);menu.Items.Add(new ToolStripSeparator());menu.Items.Add("Quit",null,(_,_)=>ExitThread());
         icon=new NotifyIcon{Icon=drawing,Text="Tailwatch · connecting",Visible=true,ContextMenuStrip=menu};
         icon.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)Toggle(!panel.Visible);};
-        panel.RefreshRequested+=()=>{next=DateTime.MinValue;_=RefreshAsync(true);};
+        panel.RefreshRequested+=()=>{_=session.RefreshAsync(true);};
         panel.SettingsRequested+=OpenSettings;
         panel.OpenTailscaleRequested+=OpenTailscale;
         panel.SortChanged+=()=>{if(monitor.NetworkKey.Length>0){settings.For(monitor.NetworkKey).Sort=panel.SortValue;Save();}};
@@ -49,22 +44,22 @@ internal sealed class TrayContext : ApplicationContext
             if(ending)return;
             if(show.WaitOne(0))Toggle(true);
             if(panel.Visible)UpdatePanel();
-            if(DateTime.UtcNow>=next)await RefreshAsync(false);
+            await session.RefreshAsync();
         };
-        timer.Start();agent.Start();_=RefreshAsync(true);
+        timer.Start();session.Start();
     }
     void Save(){try{settings.Save(settingsPath);}catch(Exception e)when(e is IOException or UnauthorizedAccessException){Log.Write("Could not save settings: "+e.Message);}}
     void Toggle(bool open)
     {
         if(ending)return;
         if(!open){panel.Hide();return;}
-        UpdatePanel();panel.ShowNearTray();next=DateTime.MinValue;_=RefreshAsync(true);
+        UpdatePanel();panel.ShowNearTray();_=session.RefreshAsync(true);
     }
     void OpenSettings()
     {
         if(switching||ending)return;
         panel.Hide();using var dialog=new SettingsForm(monitor,Save,OpenSetup);dialog.ShowDialog();
-        next=DateTime.MinValue;_=RefreshAsync(true);
+        _=session.RefreshAsync(true);
     }
     void OpenSetup(string? machineId)
     {
@@ -83,7 +78,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             if(!File.Exists(path))throw new FileNotFoundException("Install Tailscale for Windows to connect your machines.");
             using var process=Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
-            panel.Hide();next=DateTime.MinValue;
+            panel.Hide();_=session.RefreshAsync(true);
         }
         catch(Exception e)when(e is IOException or System.ComponentModel.Win32Exception)
         {MessageBox.Show(panel,e.Message,"Could not open Tailscale",MessageBoxButtons.OK,MessageBoxIcon.Information);}
@@ -91,10 +86,9 @@ internal sealed class TrayContext : ApplicationContext
     void UpdatePanel()
     {
         if(ending)return;
-        var rows=monitor.Machines.Select(row=>row.Peer.IsSelf&&row.Status!="Live"&&agent.Status is not ("Local agent responding" or "Using externally managed local agent")
-            ?row with {FailureReason=string.Join(". ",new[]{row.FailureReason,agent.Status}.Where(s=>!string.IsNullOrEmpty(s)))}:row).ToList();
+        var rows=session.Machines;
         panel.UpdateMachines(monitor.NetworkName,rows,monitor.Error);
-        var live=monitor.Machines.Count(m=>m.Status=="Live");
+        var live=rows.Count(m=>m.Status=="Live");
         icon.Text=$"Tailwatch · {live} reporting";
     }
     async Task LoadAccountsAsync()
@@ -103,10 +97,10 @@ internal sealed class TrayContext : ApplicationContext
         int request=++accountRequest;
         try
         {
-            var accounts=await Tailscale.ReadAccountsAsync(lifetimeToken);
+            var accounts=await Tailscale.ReadAccountsAsync(session.Token);
             if(!ending&&request==accountRequest)panel.SetAccounts(accounts);
         }
-        catch(OperationCanceledException)when(lifetimeToken.IsCancellationRequested){}
+        catch(OperationCanceledException)when(session.Token.IsCancellationRequested){}
         catch(Exception e)when(e is IOException or ProtocolException or OperationCanceledException or System.ComponentModel.Win32Exception)
         {
             if(!ending&&request==accountRequest)panel.SetAccounts(null,"Accounts unavailable. Open Tailscale below.");
@@ -115,62 +109,13 @@ internal sealed class TrayContext : ApplicationContext
     async Task SwitchAccountAsync(TailscaleAccount account)
     {
         if(switching||ending||account.Selected)return;
-        switching=true;directoryGeneration++;accountRequest++;
-        agent.SetNetworkAvailable(false);
-        monitor.Disconnect("Switching tailnet…");panel.SetSwitching(account.Tailnet.Length>0?account.Tailnet:account.Nickname);UpdatePanel();
-        string? failure=null;
-        try{await Tailscale.SwitchAccountAsync(account.Id,lifetimeToken);}
-        catch(OperationCanceledException)when(lifetimeToken.IsCancellationRequested){}
-        catch(Exception e)when(e is IOException or ProtocolException or OperationCanceledException or System.ComponentModel.Win32Exception)
-        {
-            failure=e is ProtocolException?e.Message:e is OperationCanceledException?"The account switch timed out. Check the active account in Tailscale.":"Could not switch accounts. Check that Tailscale is running.";
-        }
-        finally
-        {
-            switching=false;
-            if(!ending)
-            {
-                panel.SetSwitching(null);next=DateTime.MinValue;
-                // Re-read the actual connection even on failure: the daemon can
-                // complete a switch after the CLI has timed out.
-                await RefreshAsync(true);
-            }
-        }
-        if(failure!=null&&!ending)MessageBox.Show(panel,failure,"Could not switch tailnet",MessageBoxButtons.OK,MessageBoxIcon.Information);
-    }
-    async Task RefreshAsync(bool force)
-    {
-        if(busy||ending||switching)return;
-        int generation=directoryGeneration;
-        busy=true;
-        try
-        {
-            var directory=await Tailscale.ReadAsync(lifetimeToken);
-            if(ending||generation!=directoryGeneration)return;
-            bool changed=directory.Key!=monitor.NetworkKey;
-            monitor.SetDirectory(directory);
-            agent.SetNetworkAvailable(true);
-            if(changed){var profile=settings.For(directory.Key);panel.SetSort(profile.Sort);panel.SetReportingOnly(profile.ReportingOnly);}
-            UpdatePanel();
-            // Discovery must keep running even while remote peers are timing out.
-            _=PollAndRenderAsync(force);
-        }
-        catch(OperationCanceledException)when(lifetimeToken.IsCancellationRequested){}
-        catch(Exception e)when(e is IOException or ProtocolException or OperationCanceledException or System.ComponentModel.Win32Exception)
-        {
-            if(ending||generation!=directoryGeneration)return;
-            agent.SetNetworkAvailable(false);
-            var message=e is ProtocolException?e.Message:"Tailscale is unavailable. Check that it is running.";
-            if(e is ProtocolException {Disconnected:true})monitor.Disconnect(message);
-            else monitor.DiscoveryFailed(message);
-            UpdatePanel();
-        }
-        finally{busy=false;if(!ending)next=generation!=directoryGeneration?DateTime.MinValue:DateTime.UtcNow.AddSeconds(panel.Visible?2:15);}
-    }
-    async Task PollAndRenderAsync(bool force)
-    {
-        try{await monitor.PollAsync(force,lifetimeToken);UpdatePanel();}
-        catch(OperationCanceledException)when(lifetimeToken.IsCancellationRequested){}
+        switching=true;accountRequest++;
+        panel.SetSwitching(account.Tailnet.Length>0?account.Tailnet:account.Nickname);
+        var failure=await session.SwitchAsync(account);
+        switching=false;
+        if(ending)return;
+        panel.SetSwitching(null);UpdatePanel();
+        if(failure!=null)MessageBox.Show(panel,failure,"Could not switch tailnet",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     static bool StartupEnabled()
     {
@@ -191,18 +136,14 @@ internal sealed class TrayContext : ApplicationContext
     void EndLifetime()
     {
         if(ending)return;
-        ending=true;timer.Stop();lifetime.Cancel();icon.Visible=false;
-        // Supervisor continuations never capture the UI synchronization context.
-        // Reap the owned process before the application's message loop exits.
-        agent.StopAsync().GetAwaiter().GetResult();
+        ending=true;timer.Stop();icon.Visible=false;session.Dispose();
     }
     protected override void Dispose(bool disposing)
     {
         if(disposing&&!disposed)
         {
-            disposed=true;EndLifetime();timer.Dispose();monitor.Dispose();http.Dispose();
+            disposed=true;EndLifetime();timer.Dispose();
             icon.ContextMenuStrip?.Dispose();icon.Dispose();drawing.Dispose();panel.Dispose();
-            agent.DisposeAsync().AsTask().GetAwaiter().GetResult();lifetime.Dispose();
         }
         base.Dispose(disposing);
     }

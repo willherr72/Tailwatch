@@ -14,7 +14,9 @@ $cargo = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../agent/Cargo.toml'
 $cargoVersion = [regex]::Match($cargo, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
 $viewer = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '../viewer/Tailwatch.App/Tailwatch.App.csproj') -Raw)
 $viewerVersion = [string]$viewer.Project.PropertyGroup.Version
-if ($Version -cne $cargoVersion -or $Version -cne $viewerVersion) { throw "Version $Version does not match agent ($cargoVersion) and viewer ($viewerVersion) source manifests" }
+$linuxViewer = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '../viewer/Tailwatch.Linux/Tailwatch.Linux.csproj') -Raw)
+$linuxVersion = [string]$linuxViewer.Project.PropertyGroup.Version
+if ($Version -cne $cargoVersion -or $Version -cne $viewerVersion -or $Version -cne $linuxVersion) { throw "Version $Version does not match agent ($cargoVersion), Windows viewer ($viewerVersion) and Linux viewer ($linuxVersion) source manifests" }
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) { throw "Output directory already exists: $output" }
 if (!(Test-Path -LiteralPath $ArtifactRoot -PathType Container)) { throw "Missing artifact directory: $ArtifactRoot" }
@@ -23,6 +25,7 @@ $specs = @(
     @{ Platform = 'windows-x64'; Artifact = 'windows-x64-agent'; Names = @('tailwatch-agent.exe', 'install-windows.ps1', 'uninstall-windows.ps1', 'README.md', 'LICENSE') },
     @{ Platform = 'linux-x64'; Artifact = 'linux-x64-agent'; Names = @('tailwatch-agent', 'install-linux.sh', 'README.md', 'LICENSE') },
     @{ Platform = 'macos-arm64'; Artifact = 'macos-arm64-agent'; Names = @('tailwatch-agent', 'install-macos.sh', 'README.md', 'LICENSE') },
+    @{ Platform = 'linux-x64'; Artifact = 'linux-x64-viewer'; Names = @('Tailwatch'); Ignored = @('Tailwatch.pdb', 'Tailwatch.Core.pdb') },
     @{ Platform = 'windows-x64'; Artifact = 'windows-x64-viewer'; Names = @('Tailwatch.exe'); Ignored = @('Tailwatch.pdb', 'Tailwatch.Core.pdb') }
 )
 $files = @{}
@@ -66,7 +69,7 @@ function Assert-Architecture([string]$Path, [string]$Platform) {
 }
 foreach ($platform in $files.Keys) {
     foreach ($name in $files[$platform].Keys) {
-        if ($name -eq 'tailwatch-agent' -or $name.EndsWith('.exe')) { Assert-Architecture $files[$platform][$name] $platform }
+        if ($name -cin @('tailwatch-agent', 'Tailwatch') -or $name.EndsWith('.exe')) { Assert-Architecture $files[$platform][$name] $platform }
     }
 }
 
@@ -84,7 +87,7 @@ foreach ($platform in @('windows-x64', 'linux-x64', 'macos-arm64')) {
             $path = $files[$platform][$name]
             $sourceHashes[$name] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
             $entry = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $path, $name, [IO.Compression.CompressionLevel]::Optimal)
-            $mode = if ($name -eq 'tailwatch-agent' -or $name.EndsWith('.sh')) { [uint32]33261 } else { [uint32]33188 }
+            $mode = if ($name -cin @('tailwatch-agent', 'Tailwatch') -or $name.EndsWith('.sh')) { [uint32]33261 } else { [uint32]33188 }
             $entry.ExternalAttributes = [BitConverter]::ToInt32([BitConverter]::GetBytes([uint32]($mode -shl 16)), 0)
         }
     } finally { $zip.Dispose() }

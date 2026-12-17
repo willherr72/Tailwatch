@@ -53,7 +53,10 @@ public static class Tailscale
         { throw new ProtocolException("Invalid Tailscale directory."); }
     }
     public static string Executable => Environment.GetEnvironmentVariable("TAILWATCH_TAILSCALE") ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Tailscale","tailscale.exe");
+        (OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Tailscale","tailscale.exe")
+            : File.Exists("/usr/local/bin/tailscale") ? "/usr/local/bin/tailscale"
+            : File.Exists("/usr/bin/tailscale") ? "/usr/bin/tailscale" : "tailscale");
     public static async Task<DirectorySnapshot> ReadAsync(CancellationToken token=default)
         =>Parse(await RunAsync(["status","--json"],TimeSpan.FromSeconds(2),"Tailscale is unavailable.",token));
     static bool ValidAccountId(string id)=>id.Length is >0 and <=64&&id.All(char.IsAsciiHexDigit);

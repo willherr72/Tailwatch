@@ -125,11 +125,7 @@ internal sealed class TrayPanel : Form
     void RenderRows()
     {
         if(IsDisposed)return;
-        var query=search.Text.Trim();
-        var shown=machines.Where(m=>(!reportingOnly||m.Status=="Live")&&(m.Peer.Name+" "+m.Peer.Os+" "+string.Join(" ",m.Snapshot?.Gpus.Select(g=>g.Name)??[])).Contains(query,StringComparison.OrdinalIgnoreCase));
-        double? Load(MachineState m)=>SortValue switch{"CPU"=>m.Cpu,"GPU"=>m.Gpu,"RAM"=>m.Ram,_=>null};
-        shown=SortValue=="Name"?shown.OrderByDescending(m=>m.Peer.Online).ThenBy(m=>m.Peer.Name):shown.OrderByDescending(m=>Load(m).HasValue).ThenByDescending(Load).ThenBy(m=>m.Peer.Name);
-        var rows=shown.ToList();var scroll=list.AutoScrollPosition;
+        var rows=ViewerSession.Filter(machines,search.Text,reportingOnly,SortValue).ToList();var scroll=list.AutoScrollPosition;
         var present=machines.Select(m=>m.Peer.Id).ToHashSet();
         var visible=rows.Select(m=>m.Peer.Id).ToHashSet();
         list.SuspendLayout();
@@ -148,7 +144,7 @@ internal sealed class TrayPanel : Form
                 if(list.Controls.GetChildIndex(card)!=index)list.Controls.SetChildIndex(card,index);
                 index++;
             }
-            emptyState.Text=switchingTo!=null?"Waiting for the new machine list…":reportingOnly&&query.Length==0?"No machines are reporting yet. Turn off Reporting only to see all machines.":machines.Count==0?"No machines yet. Connect Tailscale to get started.":"No matching machines.";
+            emptyState.Text=switchingTo!=null?"Waiting for the new machine list…":reportingOnly&&string.IsNullOrWhiteSpace(search.Text)?"No machines are reporting yet. Turn off Reporting only to see all machines.":machines.Count==0?"No machines yet. Connect Tailscale to get started.":"No matching machines.";
             emptyState.Width=viewport.ContentWidth;
             emptyState.Visible=rows.Count==0;
         }

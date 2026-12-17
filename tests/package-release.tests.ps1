@@ -11,7 +11,7 @@ $passed = 0
 function Assert($Condition, [string]$Message) { if (!$Condition) { throw $Message } }
 function New-Fixture([string]$Name) {
     $inputPath = Join-Path $root "$Name/input"
-    foreach ($name in @('windows-x64-agent', 'windows-x64-viewer', 'linux-x64-agent', 'macos-arm64-agent')) {
+    foreach ($name in @('windows-x64-agent', 'windows-x64-viewer', 'linux-x64-viewer', 'linux-x64-agent', 'macos-arm64-agent')) {
         [void][IO.Directory]::CreateDirectory((Join-Path $inputPath $name))
     }
     $pe = [byte[]]::new(256); $pe[0] = 0x4d; $pe[1] = 0x5a; $pe[0x3c] = 0x80
@@ -22,6 +22,7 @@ function New-Fixture([string]$Name) {
     $elf = [byte[]]::new(64); $elf[0] = 0x7f; $elf[1] = 0x45; $elf[2] = 0x4c; $elf[3] = 0x46
     $elf[4] = 2; $elf[5] = 1; $elf[18] = 62
     [IO.File]::WriteAllBytes((Join-Path $inputPath 'linux-x64-agent/tailwatch-agent'), $elf)
+    [IO.File]::WriteAllBytes((Join-Path $inputPath 'linux-x64-viewer/Tailwatch'), $elf)
     $mach = [byte[]]::new(32); $mach[0] = 0xcf; $mach[1] = 0xfa; $mach[2] = 0xed; $mach[3] = 0xfe
     $mach[4] = 0x0c; $mach[7] = 1
     [IO.File]::WriteAllBytes((Join-Path $inputPath 'macos-arm64-agent/tailwatch-agent'), $mach)
@@ -51,7 +52,7 @@ try {
     & $package -ArtifactRoot $inputPath -OutputDirectory $output -Version $sourceVersion
     $expected = @{
         'windows-x64' = @('Tailwatch.exe', 'tailwatch-agent.exe', 'install-windows.ps1', 'uninstall-windows.ps1', 'README.md', 'LICENSE')
-        'linux-x64' = @('tailwatch-agent', 'install-linux.sh', 'README.md', 'LICENSE')
+        'linux-x64' = @('Tailwatch', 'tailwatch-agent', 'install-linux.sh', 'README.md', 'LICENSE')
         'macos-arm64' = @('tailwatch-agent', 'install-macos.sh', 'README.md', 'LICENSE')
     }
     foreach ($platform in $expected.Keys) {
@@ -60,11 +61,11 @@ try {
         try {
             Assert (!(Compare-Object @($expected[$platform] | Sort-Object) @($zip.Entries.FullName | Sort-Object))) "$platform contains unexpected files"
             foreach ($entry in $zip.Entries) {
-                $source = if ($entry.Name -eq 'Tailwatch.exe') { Join-Path $inputPath 'windows-x64-viewer/Tailwatch.exe' } else { Join-Path $inputPath "$platform-agent/$($entry.Name)" }
+                $source = if ($entry.Name -cin @('Tailwatch.exe', 'Tailwatch')) { Join-Path $inputPath "$platform-viewer/$($entry.Name)" } else { Join-Path $inputPath "$platform-agent/$($entry.Name)" }
                 $stream = $entry.Open()
                 try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) } finally { $stream.Dispose() }
                 Assert ($hash -eq (Get-FileHash -LiteralPath $source).Hash) "Archive changed bytes: $($entry.Name)"
-                if ($entry.Name -eq 'tailwatch-agent' -or $entry.Name.EndsWith('.sh')) {
+                if ($entry.Name -cin @('tailwatch-agent', 'Tailwatch') -or $entry.Name.EndsWith('.sh')) {
                     Assert ((($entry.ExternalAttributes -shr 16) -band 0x1ff) -eq 493) 'Unix entry lost executable mode'
                 }
             }
@@ -81,6 +82,7 @@ try {
     Reject 'wrong-pe' { param($inputPath) $path = Join-Path $inputPath 'windows-x64-agent/tailwatch-agent.exe'; $bytes = [IO.File]::ReadAllBytes($path); $bytes[0x84] = 0x4c; [IO.File]::WriteAllBytes($path, $bytes) } -Expected 'PE x64'
     Reject 'wrong-viewer' { param($inputPath) $path = Join-Path $inputPath 'windows-x64-viewer/Tailwatch.exe'; $bytes = [IO.File]::ReadAllBytes($path); $bytes[0x84] = 0x4c; [IO.File]::WriteAllBytes($path, $bytes) } -Expected 'PE x64'
     Reject 'wrong-elf' { param($inputPath) $path = Join-Path $inputPath 'linux-x64-agent/tailwatch-agent'; $bytes = [IO.File]::ReadAllBytes($path); $bytes[18] = 183; [IO.File]::WriteAllBytes($path, $bytes) } -Expected 'ELF x64'
+    Reject 'wrong-linux-viewer' { param($inputPath) $path = Join-Path $inputPath 'linux-x64-viewer/Tailwatch'; $bytes = [IO.File]::ReadAllBytes($path); $bytes[18] = 183; [IO.File]::WriteAllBytes($path, $bytes) } -Expected 'ELF x64'
     Reject 'wrong-mach' { param($inputPath) $path = Join-Path $inputPath 'macos-arm64-agent/tailwatch-agent'; $bytes = [IO.File]::ReadAllBytes($path); $bytes[4] = 7; [IO.File]::WriteAllBytes($path, $bytes) } -Expected 'Mach-O arm64'
     Reject 'extra-file' { param($inputPath) Set-Content -LiteralPath (Join-Path $inputPath 'linux-x64-agent/secret.txt') -Value 'excluded' } -Expected 'Unexpected artifact entry'
     Reject 'existing-output' { param($inputPath, $output) [void][IO.Directory]::CreateDirectory($output); Set-Content -LiteralPath (Join-Path $output 'keep.txt') -Value 'keep' } -Expected 'already exists'

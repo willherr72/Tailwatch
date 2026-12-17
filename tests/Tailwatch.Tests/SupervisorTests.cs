@@ -11,7 +11,8 @@ public class SupervisorTests
     static int FreePort(){var socket=new TcpListener(IPAddress.Loopback,0);socket.Start();int port=((IPEndPoint)socket.LocalEndpoint).Port;socket.Stop();return port;}
     static ProcessStartInfo Child(int port,string mode)
     {
-        var start=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"fixture","Tailwatch.AgentFixture.exe"));
+        var start=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"fixture",
+            OperatingSystem.IsWindows()?"Tailwatch.AgentFixture.exe":"Tailwatch.AgentFixture"));
         start.Environment["DOTNET_ROOT"]=Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(),"../../.."));
         start.ArgumentList.Add(port.ToString());start.ArgumentList.Add(mode);return start;
     }

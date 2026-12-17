@@ -56,7 +56,9 @@ jobs:
             }
             const cargo = await readSource('agent/Cargo.toml');
             const viewer = await readSource('viewer/Tailwatch.App/Tailwatch.App.csproj');
-            if (cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1] !== version || viewer.match(/<Version>([^<]+)<\/Version>/)?.[1] !== version)
+            const linuxViewer = await readSource('viewer/Tailwatch.Linux/Tailwatch.Linux.csproj');
+            if (cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1] !== version ||
+                [viewer, linuxViewer].some(project => project.match(/<Version>([^<]+)<\/Version>/)?.[1] !== version))
               throw new Error('Requested tag version does not match source manifests at the build commit');
             const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {...repo, run_id: runId, per_page: 100});
             const bundles = artifacts.filter(a => a.name === 'release-bundles' && !a.expired);

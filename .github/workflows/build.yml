@@ -54,7 +54,18 @@ jobs:
           path: dist/
           if-no-files-found: error
   viewer:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            project: Tailwatch.App
+            rid: win-x64
+            artifact: windows-x64-viewer
+          - os: ubuntu-22.04
+            project: Tailwatch.Linux
+            rid: linux-x64
+            artifact: linux-x64-viewer
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -64,10 +75,11 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet test tests/Tailwatch.Tests --nologo
       - run: dotnet run --project tests/Tailwatch.UiSmoke
-      - run: dotnet publish viewer/Tailwatch.App -c Release -r win-x64 --self-contained true -o dist -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+        if: runner.os == 'Windows'
+      - run: dotnet publish viewer/${{ matrix.project }} -c Release -r ${{ matrix.rid }} --self-contained true -o dist -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: windows-x64-viewer
+          name: ${{ matrix.artifact }}
           path: dist/
           if-no-files-found: error
   package:
@@ -119,7 +131,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: runner.os == 'Windows'
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -162,6 +173,13 @@ jobs:
           }
           $actual = & $agent --version
           if ($LASTEXITCODE -ne 0 -or $actual.Trim() -cne "tailwatch-agent $env:RELEASE_VERSION") { throw "Packaged agent version failed: $actual" }
+      - name: Cold-start the packaged Linux viewer with a synthetic local identity
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth xdotool libice6 libsm6 libfontconfig1
+          chmod +x unpacked/Tailwatch
+          xvfb-run -a bash tests/package-viewer-smoke.sh unpacked
       - name: Cold-start the packaged Windows viewer with a synthetic local identity
         if: runner.os == 'Windows'
         shell: pwsh

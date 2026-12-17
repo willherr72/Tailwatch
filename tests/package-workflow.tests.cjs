@@ -27,7 +27,7 @@ function sourceFixture() {
     run: {repository: {full_name: 'owner/tailwatch'}, head_repository: {full_name: 'owner/tailwatch'}, status: 'completed', conclusion: 'success', event: 'push', workflow_id: 10, path: '.github/workflows/build.yml', head_sha: sha},
     workflow: {path: '.github/workflows/build.yml'},
     artifacts: [{name: 'release-bundles', expired: false}],
-    cargoVersion: '1.2.3', viewerVersion: '1.2.3',
+    cargoVersion: '1.2.3', viewerVersion: '1.2.3', linuxVersion: '1.2.3',
     env: {SOURCE_RUN_ID: '1234', RELEASE_VERSION: '1.2.3'}, outputs: {}, refs: []
   };
   fixture.core = {setOutput: (key, value) => { fixture.outputs[key] = value; }};
@@ -39,7 +39,8 @@ function sourceFixture() {
       },
       repos: {getContent: async ({path, ref}) => {
         fixture.refs.push(ref);
-        const text = path === 'agent/Cargo.toml' ? `version = "${fixture.cargoVersion}"` : `<Version>${fixture.viewerVersion}</Version>`;
+        const version = path === 'viewer/Tailwatch.Linux/Tailwatch.Linux.csproj' ? fixture.linuxVersion : fixture.viewerVersion;
+        const text = path === 'agent/Cargo.toml' ? `version = "${fixture.cargoVersion}"` : `<Version>${version}</Version>`;
         return {data: {type: 'file', encoding: 'base64', content: Buffer.from(text).toString('base64')}};
       }}
     },
@@ -47,10 +48,10 @@ function sourceFixture() {
   };
   return fixture;
 }
-test('successful build resolves the exact SHA and reads both manifests at that SHA', async () => {
+test('successful build resolves the exact SHA and reads all three manifests at that SHA', async () => {
   const fixture = sourceFixture(); await runScript(0, fixture);
   assert.deepEqual(fixture.outputs, {sha, version: '1.2.3'});
-  assert.deepEqual(fixture.refs, [sha, sha]);
+  assert.deepEqual(fixture.refs, [sha, sha, sha]);
 });
 for (const [name, mutate, error] of [
   ['another repository', f => { f.run.repository.full_name = 'other/repo'; }, /this repository/],
@@ -61,6 +62,7 @@ for (const [name, mutate, error] of [
   ['wrong workflow', f => { f.workflow.path = '.github/workflows/other.yml'; }, /build.yml/],
   ['wrong source path', f => { f.run.path = '.github/workflows/other.yml'; }, /build.yml/],
   ['agent version mismatch', f => { f.cargoVersion = '9.9.9'; }, /source manifests/],
+  ['Linux viewer version mismatch', f => { f.linuxVersion = '9.9.9'; }, /source manifests/],
   ['viewer version mismatch', f => { f.viewerVersion = '9.9.9'; }, /source manifests/],
   ['expired artifact', f => { f.artifacts[0].expired = true; }, /unexpired/],
   ['duplicate artifact', f => { f.artifacts.push({...f.artifacts[0]}); }, /exactly one/],
