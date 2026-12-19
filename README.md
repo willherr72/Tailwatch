@@ -6,7 +6,7 @@ See whether your GPU workstation is busy, your build server is idle, or a machin
 
 No central server, Tailscale API key, or SSH credentials. Metrics travel directly between your machines over Tailscale.
 
-[**Download for Windows x64**](https://github.com/willherr72/Tailwatch/releases/download/v0.3.0/Tailwatch-v0.3.0-windows-x64.zip) · [**Download for Linux x64**](https://github.com/willherr72/Tailwatch/releases/download/v0.3.0/Tailwatch-v0.3.0-linux-x64.zip) · [All releases](https://github.com/willherr72/Tailwatch/releases) · [Get started](#get-started) · [Build from source](#build-and-test)
+[**Download for Windows x64**](https://github.com/willherr72/Tailwatch/releases/download/v0.3.1/Tailwatch-v0.3.1-windows-x64.zip) · [**Download for Linux x64**](https://github.com/willherr72/Tailwatch/releases/download/v0.3.1/Tailwatch-v0.3.1-linux-x64.zip) · [All releases](https://github.com/willherr72/Tailwatch/releases) · [Get started](#get-started) · [Build from source](#build-and-test)
 
 <p align="center">
   <img src="docs/images/tailwatch.png" width="520" alt="Tailwatch's native Windows panel showing CPU, GPU, and RAM usage for a Linux GPU workstation, a Mac Studio, and a Windows desktop, plus an offline build server. Machines are sorted by GPU usage.">
@@ -41,13 +41,13 @@ AMD and Intel GPU collection is not implemented. NVIDIA monitoring uses the inst
 ### Windows viewer
 
 1. Connect Tailscale on your Windows PC.
-2. [Download the Windows x64 ZIP](https://github.com/willherr72/Tailwatch/releases/download/v0.3.0/Tailwatch-v0.3.0-windows-x64.zip) and extract it. Keep `Tailwatch.exe` and `tailwatch-agent.exe` together.
+2. [Download the Windows x64 ZIP](https://github.com/willherr72/Tailwatch/releases/download/v0.3.1/Tailwatch-v0.3.1-windows-x64.zip) and extract it. Keep `Tailwatch.exe` and `tailwatch-agent.exe` together.
 3. Run `Tailwatch.exe`, then click the green bars icon beside the clock. Windows may initially put it in the tray overflow menu. Your PC's local agent starts automatically.
 4. To monitor another computer, connect it to the same tailnet, then choose **Machines → Set up selected machine…** in Tailwatch. Follow the generated installation instructions on that computer and click **Refresh** in the viewer.
 
 ### Linux viewer
 
-[Download the Linux x64 ZIP](https://github.com/willherr72/Tailwatch/releases/download/v0.3.0/Tailwatch-v0.3.0-linux-x64.zip) and extract it. Keep `Tailwatch` and `tailwatch-agent` together.
+[Download the Linux x64 ZIP](https://github.com/willherr72/Tailwatch/releases/download/v0.3.1/Tailwatch-v0.3.1-linux-x64.zip) and extract it. Keep `Tailwatch` and `tailwatch-agent` together.
 
 Connect Tailscale and check that `tailscale status` works as your desktop user. In the extracted directory, run:
 
@@ -56,9 +56,9 @@ chmod +x Tailwatch tailwatch-agent
 ./Tailwatch
 ```
 
-The self-contained viewer needs the usual desktop libraries, including X11, ICE, SM and fontconfig. The v0.3.0 download opens a regular window. Minimize it to keep watching in the background.
+The self-contained viewer needs the usual desktop libraries, including X11, ICE, SM and fontconfig.
 
-With the [current source build](#build-and-test), Tailwatch starts in the system tray on desktops with a StatusNotifier host. On Omarchy, hover over the tray drawer on the bar and click the green bars icon. Launching Tailwatch again also opens the existing panel. Press **Esc**, click **×** or move focus away to hide it. Right-click the icon and choose **Quit** or press **Ctrl+Q** in the panel to exit.
+Tailwatch starts in the system tray on desktops with a StatusNotifier host. On Omarchy, hover over the tray drawer on the bar and click the green bars icon. Launching Tailwatch again also opens the existing panel. Press **Esc**, click **×** or move focus away to hide it. Right-click the icon and choose **Quit** or press **Ctrl+Q** in the panel to exit.
 
 Run `./Tailwatch --window` for a regular, resizable window. This is also the fallback when no tray host is available. Closing a regular window quits Tailwatch. Settings are saved in `$XDG_CONFIG_HOME/Tailwatch/settings.json` (normally `~/.config/Tailwatch/settings.json`).
 
