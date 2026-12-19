@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Platform;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Tailwatch.Core;
@@ -20,7 +22,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         settings = AppSettings.Load(path);
-        session = new(settings, () => WindowState != WindowState.Minimized, log: Console.Error.WriteLine);
+        session = new(settings, () => IsVisible && WindowState != WindowState.Minimized, log: Console.Error.WriteLine);
         session.ProfileChanged += profile =>
         {
             loading = true;
@@ -39,7 +41,6 @@ public partial class MainWindow : Window
         Accounts.Click += async (_, _) => await ListAccountsAsync();
         session.Updated += RenderMachines;
         timer.Tick += async (_, _) => await session.RefreshAsync();
-        Opened += (_, _) => { timer.Start(); session.Start(); };
         Closed += (_, _) => Stop();
         PropertyChanged += (_, change) =>
         {
@@ -47,9 +48,53 @@ public partial class MainWindow : Window
         };
     }
 
+    public void Start()
+    {
+        timer.Start();
+        session.Start();
+    }
+
+    public void EnableTrayPanel()
+    {
+        X11Properties.SetNetWmWindowType(this, X11NetWmWindowType.Utility);
+        WindowDecorations = WindowDecorations.None;
+        ShowInTaskbar = false;
+        CanResize = false;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Dismiss.IsVisible = true;
+        Dismiss.Click += (_, _) => Hide();
+        Opened += (_, _) =>
+        {
+            _ = session.RefreshAsync(true);
+            var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
+            if (screen == null) return;
+            var work = screen.WorkingArea;
+            var size = PixelSize.FromSize(ClientSize, RenderScaling);
+            Position = new PixelPoint(Math.Max(work.X, work.Right - size.Width - 12),
+                work.Y > screen.Bounds.Y ? work.Y + 12 : Math.Max(work.Y, work.Bottom - size.Height - 12));
+        };
+        // With focus-follows-mouse, moving from the bar to the panel can briefly
+        // focus the window underneath. Cancel dismissal when the pointer arrives.
+        var dismissTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        dismissTimer.Tick += (_, _) =>
+        {
+            dismissTimer.Stop();
+            if (IsVisible && !IsActive && OwnedWindows.Count == 0) Hide();
+        };
+        Activated += (_, _) => dismissTimer.Stop();
+        Deactivated += (_, _) => { if (IsVisible) dismissTimer.Start(); };
+        Closing += (_, e) =>
+        {
+            if (e.IsProgrammatic || e.CloseReason != WindowCloseReason.WindowClosing) return;
+            e.Cancel = true;
+            Hide();
+        };
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key == Key.Q && e.KeyModifiers == KeyModifiers.Control) Close();
+        else if (e.Key == Key.Escape && Dismiss.IsVisible) { Hide(); e.Handled = true; }
         else base.OnKeyDown(e);
     }
 
@@ -85,6 +130,7 @@ public partial class MainWindow : Window
                 };
                 menu.Items.Add(item);
             }
+            if (!IsVisible) return;
             if (accounts.Count > 0) menu.Open(Accounts);
             else ShowNotice("No saved accounts. Sign in with tailscale up.");
         }

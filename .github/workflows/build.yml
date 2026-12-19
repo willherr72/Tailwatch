@@ -177,9 +177,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth xdotool libice6 libsm6 libfontconfig1
+          sudo apt-get install -y xvfb xauth xdotool libice6 libsm6 libfontconfig1 dbus-daemon python3-dbus python3-gi
           chmod +x unpacked/Tailwatch
-          xvfb-run -a bash tests/package-viewer-smoke.sh unpacked
+          dbus-run-session -- xvfb-run -a bash tests/package-viewer-smoke.sh unpacked
+          dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/package-tray-smoke.py unpacked
       - name: Cold-start the packaged Windows viewer with a synthetic local identity
         if: runner.os == 'Windows'
         shell: pwsh

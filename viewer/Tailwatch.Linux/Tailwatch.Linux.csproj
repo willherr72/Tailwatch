@@ -10,8 +10,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Tailwatch.Core/Tailwatch.Core.csproj" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
     <EmbeddedResource Include="../Tailwatch.App/Tailwatch.ico" LogicalName="Tailwatch.ico" />
   </ItemGroup>
 </Project>

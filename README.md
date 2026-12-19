@@ -56,7 +56,11 @@ chmod +x Tailwatch tailwatch-agent
 ./Tailwatch
 ```
 
-The self-contained viewer needs the usual desktop libraries, including X11, ICE, SM and fontconfig. It opens a window and adds a tray icon on desktops that support one. Minimize to keep watching in the background. Close the window or press **Ctrl+Q** to quit. Settings are saved in `$XDG_CONFIG_HOME/Tailwatch/settings.json` (normally `~/.config/Tailwatch/settings.json`).
+The self-contained viewer needs the usual desktop libraries, including X11, ICE, SM and fontconfig. The v0.3.0 download opens a regular window. Minimize it to keep watching in the background.
+
+With the [current source build](#build-and-test), Tailwatch starts in the system tray on desktops with a StatusNotifier host. On Omarchy, hover over the tray drawer on the bar and click the green bars icon. Launching Tailwatch again also opens the existing panel. Press **Esc**, click **×** or move focus away to hide it. Right-click the icon and choose **Quit** or press **Ctrl+Q** in the panel to exit.
+
+Run `./Tailwatch --window` for a regular, resizable window. This is also the fallback when no tray host is available. Closing a regular window quits Tailwatch. Settings are saved in `$XDG_CONFIG_HOME/Tailwatch/settings.json` (normally `~/.config/Tailwatch/settings.json`).
 
 Expand a machine to change its monitoring preference or port and click **Save**. For a remote machine, **Agent setup** shows the download address and installation command. If that agent already reports to another viewer, also allow the Linux viewer's Tailscale IP in its configuration. Use **Accounts** to switch saved accounts if your Tailscale permissions allow it. Switching affects the whole computer.
 
