@@ -18,14 +18,13 @@ internal sealed class TraySession : IPathMethodHandler, IDisposable
     public static TraySession? Connect(string[] args) =>
         !args.Contains("--window") && DBusAddress.Session is { Length: > 0 } address ? new(address) : null;
 
-    public async Task<Startup> StartAsync()
+    public async Task<Startup> StartAsync(CancellationToken cancellationToken)
     {
-        // Avalonia can create a TrayIcon even when no desktop component will display it.
         try
         {
             await bus.ConnectAsync();
-            if (!await bus.CallMethodAsync(CheckHost(), static (reply, _) =>
-                reply.GetBodyReader().ReadVariantValue().GetBool())) return Startup.Window;
+            // At login the desktop may still be starting the watcher or registering its host.
+            while (!await HostReadyAsync()) await Task.Delay(200, cancellationToken);
 
             bus.AddMethodHandler(this);
             if (await bus.TryRequestNameAsync(Service, RequestNameOptions.None)) return Startup.Tray;
@@ -36,6 +35,21 @@ internal sealed class TraySession : IPathMethodHandler, IDisposable
         catch (DBusExceptionBase)
         {
             return Startup.Window;
+        }
+    }
+
+    async Task<bool> HostReadyAsync()
+    {
+        try
+        {
+            return await bus.CallMethodAsync(CheckHost(), static (reply, _) =>
+                reply.GetBodyReader().ReadVariantValue().GetBool());
+        }
+        catch (DBusErrorReplyException ex) when (ex.ErrorName is
+            "org.freedesktop.DBus.Error.ServiceUnknown" or "org.freedesktop.DBus.Error.NameHasNoOwner" or
+            "org.freedesktop.DBus.Error.UnknownObject" or "org.freedesktop.DBus.Error.UnknownMethod")
+        {
+            return false;
         }
     }
 

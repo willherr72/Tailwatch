@@ -16,11 +16,16 @@ WATCHER = "org.kde.StatusNotifierWatcher"
 
 class Tray(dbus.service.Object):
     icon = None
+    host_checks = 0
 
     @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
     def Get(self, interface, name):
         assert (interface, name) == (WATCHER, "IsStatusNotifierHostRegistered")
-        return dbus.Boolean(True)
+        # At login the watcher can be missing, then running without a tray host.
+        self.host_checks += 1
+        if self.host_checks == 1:
+            raise dbus.DBusException("Watcher starting", name="org.freedesktop.DBus.Error.ServiceUnknown")
+        return dbus.Boolean(self.host_checks >= 3)
 
     @dbus.service.method(WATCHER, in_signature="s")
     def RegisterStatusNotifierItem(self, service):
@@ -49,11 +54,11 @@ with tempfile.TemporaryDirectory() as config:
     env = dict(os.environ, XDG_CONFIG_HOME=config, TAILWATCH_TAILSCALE="/bin/false")
     viewer = subprocess.Popen(command, env=env)
     try:
-        wait_for(lambda: tray.icon is not None)
+        wait_for(lambda: tray.icon is not None or visible())
+        assert not visible(), "Viewer opened a regular window before the tray was ready"
         properties = dbus.Interface(tray.icon, "org.freedesktop.DBus.Properties")
         assert properties.Get("org.kde.StatusNotifierItem", "Status") == "Active"
         assert properties.Get("org.kde.StatusNotifierItem", "Id") == "Tailwatch"
-        assert not visible(), "Tray startup opened a window"
         activate = tray.icon.get_dbus_method("Activate", "org.kde.StatusNotifierItem")
         activate(0, 0, signature="ii")
         wait_for(visible)
