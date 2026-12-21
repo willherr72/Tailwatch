@@ -21,8 +21,9 @@ internal sealed class Program(TraySession? traySession) : Application
         var mode = TraySession.Startup.Window;
         if (session != null)
         {
-            try { mode = session.StartAsync().WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult(); }
-            catch (TimeoutException) { session.Dispose(); }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try { mode = session.StartAsync(timeout.Token).WaitAsync(timeout.Token).GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested) { session.Dispose(); }
         }
         if (mode == TraySession.Startup.Activated) return 0;
         return AppBuilder.Configure(() => new Program(mode == TraySession.Startup.Tray ? session : null))
